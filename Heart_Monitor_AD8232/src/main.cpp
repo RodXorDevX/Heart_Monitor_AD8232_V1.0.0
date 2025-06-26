@@ -30,7 +30,7 @@ int medianIndex = 0;
 // Definición del pin del LED interno para ESP32
 const int ledPin = 2; // GPIO 2 es el LED interno en la mayoría de los ESP32
 unsigned long previousBlinkMillis = 0;
-const unsigned long blinkInterval = 500; // Intervalo de parpadeo en ms
+const unsigned long blinkInterval = 1000; // Intervalo de parpadeo en ms
 bool ledState = LOW;
 
 void setup() {
@@ -50,7 +50,7 @@ void setup() {
   }
   
   // Inicialización de comunicación serial
-  Serial.begin(9600);
+  Serial.begin(115200);
   Serial.println("Iniciando monitor de frecuencia cardíaca AD8232...");
   Serial.println("Esperando conexión de electrodos...");
 }
@@ -176,5 +176,5 @@ void loop() {
   }
   
   // Pequeño delay para estabilidad
-  delay(10);
+  delay(5);
 }

@@ -8,9 +8,10 @@ import time
 import tkinter as tk
 from tkinter import simpledialog, ttk, messagebox
 import serial.tools.list_ports
+from matplotlib.widgets import Button
 
 class ECGVisualizer:
-    def __init__(self, port='COM8', baudrate=9600, max_points=1000):
+    def __init__(self, port='COM8', baudrate=115200, max_points=2000):
         self.port = port
         self.baudrate = baudrate
         self.max_points = max_points
@@ -67,6 +68,11 @@ class ECGVisualizer:
         except serial.SerialException as e:
             print(f"Error al conectar al puerto {port}: {e}")
             self.ser = None
+        
+        self.last_data_time = time.time()
+        self.time_window = 10  # segundos visibles en el eje X
+        self.y_min = 0
+        self.y_max = 1023
     
     def read_serial_data(self):
         """Lee datos del puerto serial en un hilo separado"""
@@ -81,6 +87,7 @@ class ECGVisualizer:
                         line = self.ser.readline().decode('utf-8', errors='ignore').strip()
                         if line:  # Solo procesar líneas no vacías
                             self.process_data(line)
+                            self.last_data_time = time.time()
                     except UnicodeDecodeError as e:
                         # Si hay error de codificación, limpiar buffer y continuar
                         self.error_count += 1
@@ -89,6 +96,22 @@ class ECGVisualizer:
                         self.ser.reset_input_buffer()
                         continue
                         
+                # Watchdog: si no llegan datos en 2 segundos, reinicia la conexión
+                if time.time() - self.last_data_time > 2:
+                    print("No llegan datos, reiniciando conexión serial...")
+                    try:
+                        self.ser.close()
+                    except:
+                        pass
+                    try:
+                        self.ser = serial.Serial(self.port, self.baudrate, timeout=1)
+                        self.ser.reset_input_buffer()
+                        print(f"Reconectado al puerto {self.port}")
+                        self.last_data_time = time.time()
+                    except Exception as e:
+                        print(f"Error al reconectar: {e}")
+                        time.sleep(1)
+                time.sleep(0.001)
             except Exception as e:
                 print(f"Error leyendo datos: {e}")
                 time.sleep(0.1)  # Pequeña pausa antes de reintentar
@@ -129,13 +152,16 @@ class ECGVisualizer:
         if len(self.ecg_data) > 1:
             # Actualizar gráfico ECG
             self.line_ecg.set_data(list(self.time_data), list(self.ecg_data))
-            self.ax1.set_xlim(max(0, self.time_data[-1] - 10), self.time_data[-1])
+            tmax = self.time_data[-1]
+            tmin = max(0, tmax - self.time_window)
+            self.ax1.set_xlim(tmin, tmax)
+            self.ax1.set_ylim(self.y_min, self.y_max)
             
             # Actualizar gráfico BPM
             if len(self.bpm_data) > 1:
                 bpm_times = list(self.time_data)[-len(self.bpm_data):]
                 self.line_bpm.set_data(bpm_times, list(self.bpm_data))
-                self.ax2.set_xlim(max(0, self.time_data[-1] - 10), self.time_data[-1])
+                self.ax2.set_xlim(tmin, tmax)
             
             # Actualizar información
             info_text = f'BPM Actual: {self.current_bpm:.1f}\nLatidos: {self.beat_count}\nUmbral: {self.threshold}\nErrores: {self.error_count}'
@@ -168,6 +194,40 @@ class ECGVisualizer:
                 self.ser.reset_input_buffer()
                 print("Buffer serial limpiado")
     
+    def add_buttons(self):
+        axcolor = 'lightgoldenrodyellow'
+        ax_time_plus = plt.axes([0.8, 0.92, 0.05, 0.05])
+        ax_time_minus = plt.axes([0.74, 0.92, 0.05, 0.05])
+        ax_yplus = plt.axes([0.68, 0.92, 0.05, 0.05])
+        ax_yminus = plt.axes([0.62, 0.92, 0.05, 0.05])
+        b_time_plus = Button(ax_time_plus, '+1s', color=axcolor, hovercolor='0.975')
+        b_time_minus = Button(ax_time_minus, '-1s', color=axcolor, hovercolor='0.975')
+        b_yplus = Button(ax_yplus, 'Zoom Y+', color=axcolor, hovercolor='0.975')
+        b_yminus = Button(ax_yminus, 'Zoom Y-', color=axcolor, hovercolor='0.975')
+        b_time_plus.on_clicked(self.increase_time_window)
+        b_time_minus.on_clicked(self.decrease_time_window)
+        b_yplus.on_clicked(self.zoom_in_y)
+        b_yminus.on_clicked(self.zoom_out_y)
+
+    def increase_time_window(self, event):
+        self.time_window += 1
+    def decrease_time_window(self, event):
+        if self.time_window > 1:
+            self.time_window -= 1
+    def zoom_in_y(self, event):
+        # Zoom in: reducir el rango Y
+        center = (self.y_max + self.y_min) / 2
+        span = (self.y_max - self.y_min) / 2
+        if span > 50:
+            self.y_min += span * 0.1
+            self.y_max -= span * 0.1
+    def zoom_out_y(self, event):
+        # Zoom out: aumentar el rango Y
+        center = (self.y_max + self.y_min) / 2
+        span = (self.y_max - self.y_min) / 2
+        self.y_min = max(0, self.y_min - span * 0.1)
+        self.y_max = min(1023, self.y_max + span * 0.1)
+
     def start(self):
         """Inicia la visualización"""
         if not self.ser:
@@ -182,7 +242,8 @@ class ECGVisualizer:
         self.fig.canvas.mpl_connect('key_press_event', self.on_key_press)
         
         # Iniciar animación con parámetros mejorados
-        ani = animation.FuncAnimation(self.fig, self.update_plot, interval=50, 
+        self.add_buttons()
+        ani = animation.FuncAnimation(self.fig, self.update_plot, interval=20, 
                                     blit=True, cache_frame_data=False)
         
         print("Visualización iniciada. Controles:")
