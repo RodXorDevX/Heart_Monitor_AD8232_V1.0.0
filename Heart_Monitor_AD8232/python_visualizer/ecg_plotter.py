@@ -11,174 +11,183 @@ import serial.tools.list_ports
 from matplotlib.widgets import Button
 
 class ECGVisualizer:
-    def __init__(self, port='COM8', baudrate=115200, max_points=2000):
+    def __init__(self, port='COM8', baudrate=115200, max_points=800):  # Reducido a 800 puntos (4 segundos a 200Hz)
         self.port = port
         self.baudrate = baudrate
         self.max_points = max_points
         
-        # Datos para el gráfico
-        self.ecg_data = deque(maxlen=max_points)
-        self.time_data = deque(maxlen=max_points)
-        self.bpm_data = deque(maxlen=50)
+        # Datos para el gráfico (similar a Processing)
+        self.values = [0] * max_points
+        self.index = 0
+        self.current_value = 0
+        self.bpm_values = [0] * 100  # Reducido para mejor rendimiento
+        self.bpm_index = 0
         
         # Configurar figura
+        plt.style.use('dark_background')
         self.fig, (self.ax1, self.ax2) = plt.subplots(2, 1, figsize=(12, 8))
-        self.fig.suptitle('Monitor de Frecuencia Cardíaca AD8232', fontsize=16)
+        self.fig.patch.set_facecolor('#000000')
+        self.ax1.set_facecolor('#1C1C1C')
+        self.ax2.set_facecolor('#1C1C1C')
+        
+        self.fig.suptitle('Monitor de Frecuencia Cardíaca AD8232', fontsize=16, color='white')
         
         # Configurar gráfico ECG
-        self.ax1.set_title('Señal ECG en Tiempo Real')
-        self.ax1.set_ylabel('Amplitud (0-1023)')
-        self.ax1.set_xlabel('Tiempo (s)')
-        self.ax1.grid(True, alpha=0.3)
+        self.ax1.set_title('Señal ECG en Tiempo Real', color='white')
+        self.ax1.set_ylabel('Amplitud (0-1023)', color='white')
+        self.ax1.set_xlabel('Tiempo (s)', color='white')
+        self.ax1.tick_params(colors='white')
+        self.ax1.grid(True, alpha=0.2)
         self.ax1.set_ylim(0, 1023)
         
         # Configurar gráfico BPM
-        self.ax2.set_title('Frecuencia Cardíaca (BPM)')
-        self.ax2.set_ylabel('BPM')
-        self.ax2.set_xlabel('Tiempo (s)')
-        self.ax2.grid(True, alpha=0.3)
+        self.ax2.set_title('Frecuencia Cardíaca (BPM)', color='white')
+        self.ax2.set_ylabel('BPM', color='white')
+        self.ax2.set_xlabel('Tiempo (s)', color='white')
+        self.ax2.tick_params(colors='white')
+        self.ax2.grid(True, alpha=0.2)
         self.ax2.set_ylim(40, 200)
         
         # Líneas de gráfico
-        self.line_ecg, = self.ax1.plot([], [], 'g-', linewidth=1.5, label='ECG')
-        self.line_bpm, = self.ax2.plot([], [], 'r-', linewidth=2, label='BPM')
+        self.line_ecg, = self.ax1.plot([], [], 'g-', linewidth=1)
+        self.line_bpm, = self.ax2.plot([], [], 'r-', linewidth=1.5)
         
         # Texto para información
-        self.text_info = self.ax1.text(0.02, 0.98, '', transform=self.ax1.transAxes, 
+        self.text_info = self.ax1.text(0.02, 0.98, '', transform=self.ax1.transAxes,
                                       verticalalignment='top', fontsize=10,
                                       bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
         
         # Variables de control
-        self.start_time = time.time()
         self.current_bpm = 0
         self.beat_count = 0
         self.last_beat_time = 0
         self.threshold = 500
+        self.last_peak_value = 0
         
-        # Variables para manejo de errores
-        self.error_count = 0
-        self.last_valid_data = 0
+        # Variables para control de tiempo
+        self.last_update = time.time()
+        self.update_interval = 0.001# 5ms entre actualizaciones
         
         # Configurar comunicación serial
-        try:
-            self.ser = serial.Serial(port, baudrate, timeout=1)
-            print(f"Conectado al puerto {port}")
-            # Limpiar buffer de entrada
-            self.ser.reset_input_buffer()
-        except serial.SerialException as e:
-            print(f"Error al conectar al puerto {port}: {e}")
-            self.ser = None
+        self.connect_serial()
         
+        self.running = True
+        self.reconnect_count = 0
         self.last_data_time = time.time()
-        self.time_window = 10  # segundos visibles en el eje X
         self.y_min = 0
         self.y_max = 1023
-    
+        
+    def connect_serial(self):
+        """Intenta conectar al puerto serial"""
+        try:
+            if hasattr(self, 'ser') and self.ser:
+                self.ser.close()
+            self.ser = serial.Serial(self.port, self.baudrate, timeout=0)
+            self.ser.reset_input_buffer()
+            print(f"Conectado al puerto {self.port}")
+            return True
+        except Exception as e:
+            print(f"Error al conectar al puerto {self.port}: {e}")
+            self.ser = None
+            return False
+
     def read_serial_data(self):
         """Lee datos del puerto serial en un hilo separado"""
-        if not self.ser:
-            return
-            
-        while True:
-            try:
-                if self.ser.in_waiting:
-                    # Leer línea y manejar errores de codificación
-                    try:
-                        line = self.ser.readline().decode('utf-8', errors='ignore').strip()
-                        if line:  # Solo procesar líneas no vacías
-                            self.process_data(line)
-                            self.last_data_time = time.time()
-                    except UnicodeDecodeError as e:
-                        # Si hay error de codificación, limpiar buffer y continuar
-                        self.error_count += 1
-                        if self.error_count % 10 == 0:  # Mostrar error cada 10 veces
-                            print(f"Error de codificación (ignorado): {e}")
-                        self.ser.reset_input_buffer()
-                        continue
-                        
-                # Watchdog: si no llegan datos en 2 segundos, reinicia la conexión
-                if time.time() - self.last_data_time > 2:
-                    print("No llegan datos, reiniciando conexión serial...")
-                    try:
-                        self.ser.close()
-                    except:
-                        pass
-                    try:
-                        self.ser = serial.Serial(self.port, self.baudrate, timeout=1)
-                        self.ser.reset_input_buffer()
-                        print(f"Reconectado al puerto {self.port}")
-                        self.last_data_time = time.time()
-                    except Exception as e:
-                        print(f"Error al reconectar: {e}")
-                        time.sleep(1)
-                time.sleep(0.001)
-            except Exception as e:
-                print(f"Error leyendo datos: {e}")
-                time.sleep(0.1)  # Pequeña pausa antes de reintentar
-                continue
-    
-    def process_data(self, line):
-        """Procesa los datos recibidos del Arduino"""
-        current_time = time.time() - self.start_time
+        reconnect_delay = 0.5# Tiempo entre intentos de reconexión
+        last_reconnect = 0
         
-        if line.startswith('ECG:'):
+        while self.running:
             try:
-                value = int(line.split(':')[1])
-                self.ecg_data.append(value)
-                self.time_data.append(current_time)
-                self.last_valid_data = value
-                self.error_count = 0  # Resetear contador de errores
+                # Verificar si necesitamos reconectar
+                if (not self.ser or not self.ser.is_open) and time.time() - last_reconnect > reconnect_delay:
+                    if self.connect_serial():
+                        last_reconnect = time.time()
+                    else:
+                        time.sleep(0.001)
+                        continue
                 
-                # Detección de latidos
-                if value > self.threshold and (current_time - self.last_beat_time) > 0.2:
-                    self.beat_count += 1
-                    if self.last_beat_time > 0:
-                        interval = current_time - self.last_beat_time
-                        bpm = 60 / interval
-                        if 40 <= bpm <= 200:
-                            self.bpm_data.append(bpm)
-                            self.current_bpm = bpm
-                    self.last_beat_time = current_time
+                # Leer datos si hay disponibles
+                if self.ser and self.ser.is_open and self.ser.in_waiting > 0:
+                    data = self.ser.readline().decode('ascii', errors='ignore').strip()
+                    if data.startswith('ECG:'):
+                        try:
+                            value = int(data.split(':')[1])
+                            self.values[self.index] = value
+                            self.current_value = value
+                            
+                            # Detección de latido
+                            now = time.time()
+                            if value > self.threshold and self.last_peak_value <= self.threshold and (now - self.last_beat_time) > 0.2:
+                                interval = now - self.last_beat_time
+                                if interval > 0:
+                                    bpm = 60.0 / interval
+                                    if 40 <= bpm <= 200:
+                                        self.bpm_values[self.bpm_index] = bpm
+                                        self.bpm_index = (self.bpm_index + 1) % len(self.bpm_values)
+                                        self.current_bpm = bpm
+                                        self.beat_count += 1
+                                self.last_beat_time = now
+                            self.last_peak_value = value
+                            
+                            self.index = (self.index + 1) % self.max_points
+                            self.last_data_time = now
+                            
+                        except ValueError:
+                            pass
+                else:
+                    # Pequeña pausa si no hay datos
+                    time.sleep(0.001)
                     
-            except (ValueError, IndexError) as e:
-                # Si hay error al parsear, usar el último valor válido
-                if self.last_valid_data > 0:
-                    self.ecg_data.append(self.last_valid_data)
-                    self.time_data.append(current_time)
-                self.error_count += 1
-    
+            except Exception as e:
+                print(f"Error en lectura serial: {e}")
+                self.ser = None
+                time.sleep(0.001)
+
     def update_plot(self, frame):
         """Actualiza el gráfico"""
-        if len(self.ecg_data) > 1:
-            # Actualizar gráfico ECG
-            self.line_ecg.set_data(list(self.time_data), list(self.ecg_data))
-            tmax = self.time_data[-1]
-            tmin = max(0, tmax - self.time_window)
-            self.ax1.set_xlim(tmin, tmax)
-            self.ax1.set_ylim(self.y_min, self.y_max)
-            
-            # Actualizar gráfico BPM
-            if len(self.bpm_data) > 1:
-                bpm_times = list(self.time_data)[-len(self.bpm_data):]
-                self.line_bpm.set_data(bpm_times, list(self.bpm_data))
-                self.ax2.set_xlim(tmin, tmax)
-            
-            # Actualizar información
-            info_text = f'BPM Actual: {self.current_bpm:.1f}\nLatidos: {self.beat_count}\nUmbral: {self.threshold}\nErrores: {self.error_count}'
-            self.text_info.set_text(info_text)
+        current_time = time.time()
+        
+        # Control de frecuencia de actualización
+        if current_time - self.last_update < self.update_interval:
+            return self.line_ecg, self.line_bpm, self.text_info
+        
+        self.last_update = current_time
+        
+        # Crear arrays para el gráfico
+        x = np.arange(self.max_points)
+        y = np.roll(self.values, -self.index)
+        
+        # Actualizar gráfico ECG
+        self.line_ecg.set_data(x, y)
+        self.ax1.set_xlim(0, self.max_points)
+        self.ax1.set_ylim(self.y_min, self.y_max)
+        
+        # Actualizar gráfico BPM
+        if self.current_bpm > 0:
+            bpm_x = np.arange(len(self.bpm_values))
+            bpm_y = np.roll(self.bpm_values, -self.bpm_index)
+            self.line_bpm.set_data(bpm_x, bpm_y)
+            self.ax2.set_xlim(0, len(self.bpm_values))
+        
+        # Actualizar información
+        status = "Conectado" if (self.ser and self.ser.is_open) else "Desconectado"
+        info_text = f'Estado: {status}\nECG: {self.current_value}\nBPM: {self.current_bpm:.0f}\nLatidos: {self.beat_count}'
+        self.text_info.set_text(info_text)
         
         return self.line_ecg, self.line_bpm, self.text_info
-    
+
     def on_key_press(self, event):
         """Maneja eventos de teclado"""
         if event.key == 'r':
             # Reiniciar datos
-            self.ecg_data.clear()
-            self.time_data.clear()
-            self.bpm_data.clear()
+            self.values = [0] * self.max_points
+            self.index = 0
+            self.current_value = 0
+            self.bpm_values = [0] * 100
+            self.bpm_index = 0
             self.beat_count = 0
-            self.start_time = time.time()
-            self.error_count = 0
+            self.last_beat_time = 0
+            self.last_peak_value = 0
             print("Datos reiniciados")
         elif event.key == 't':
             # Aumentar umbral
@@ -195,38 +204,63 @@ class ECGVisualizer:
                 print("Buffer serial limpiado")
     
     def add_buttons(self):
-        axcolor = 'lightgoldenrodyellow'
-        ax_time_plus = plt.axes([0.8, 0.92, 0.05, 0.05])
-        ax_time_minus = plt.axes([0.74, 0.92, 0.05, 0.05])
-        ax_yplus = plt.axes([0.68, 0.92, 0.05, 0.05])
-        ax_yminus = plt.axes([0.62, 0.92, 0.05, 0.05])
-        b_time_plus = Button(ax_time_plus, '+1s', color=axcolor, hovercolor='0.975')
-        b_time_minus = Button(ax_time_minus, '-1s', color=axcolor, hovercolor='0.975')
-        b_yplus = Button(ax_yplus, 'Zoom Y+', color=axcolor, hovercolor='0.975')
-        b_yminus = Button(ax_yminus, 'Zoom Y-', color=axcolor, hovercolor='0.975')
-        b_time_plus.on_clicked(self.increase_time_window)
-        b_time_minus.on_clicked(self.decrease_time_window)
-        b_yplus.on_clicked(self.zoom_in_y)
-        b_yminus.on_clicked(self.zoom_out_y)
+        # Configuración de botones con mejor visibilidad
+        button_color = '#404040'
+        text_color = 'white'
+        hover_color = '#606060'
+        
+        # Crear ejes para los botones con más espacio
+        ax_time_plus = plt.axes([0.82, 0.92, 0.06, 0.04])
+        ax_time_minus = plt.axes([0.75, 0.92, 0.06, 0.04])
+        ax_yplus = plt.axes([0.68, 0.92, 0.06, 0.04])
+        ax_yminus = plt.axes([0.61, 0.92, 0.06, 0.04])
+        
+        # Crear botones con estilo mejorado
+        button_props = dict(color=button_color, hovercolor=hover_color)
+        self.b_time_plus = Button(ax_time_plus, '+1s', **button_props)
+        self.b_time_minus = Button(ax_time_minus, '-1s', **button_props)
+        self.b_yplus = Button(ax_yplus, 'Zoom+', **button_props)
+        self.b_yminus = Button(ax_yminus, 'Zoom-', **button_props)
+        
+        # Ajustar color del texto
+        for button in [self.b_time_plus, self.b_time_minus, self.b_yplus, self.b_yminus]:
+            button.label.set_color(text_color)
+        
+        # Conectar eventos
+        self.b_time_plus.on_clicked(self.increase_time_window)
+        self.b_time_minus.on_clicked(self.decrease_time_window)
+        self.b_yplus.on_clicked(self.zoom_in_y)
+        self.b_yminus.on_clicked(self.zoom_out_y)
 
     def increase_time_window(self, event):
-        self.time_window += 1
+        self.max_points += 200
+        self.values = [0] * self.max_points
+        self.index = 0
+        print(f"Ventana de tiempo aumentada a {self.max_points} puntos.")
+        plt.draw()
+
     def decrease_time_window(self, event):
-        if self.time_window > 1:
-            self.time_window -= 1
+        if self.max_points > 400:
+            self.max_points -= 200
+            self.values = [0] * self.max_points
+            self.index = 0
+            print(f"Ventana de tiempo reducida a {self.max_points} puntos.")
+            plt.draw()
+
     def zoom_in_y(self, event):
-        # Zoom in: reducir el rango Y
         center = (self.y_max + self.y_min) / 2
         span = (self.y_max - self.y_min) / 2
         if span > 50:
             self.y_min += span * 0.1
             self.y_max -= span * 0.1
+            plt.draw()
+
     def zoom_out_y(self, event):
-        # Zoom out: aumentar el rango Y
         center = (self.y_max + self.y_min) / 2
         span = (self.y_max - self.y_min) / 2
         self.y_min = max(0, self.y_min - span * 0.1)
         self.y_max = min(1023, self.y_max + span * 0.1)
+        plt.draw()
 
     def start(self):
         """Inicia la visualización"""
@@ -235,16 +269,23 @@ class ECGVisualizer:
             return
         
         # Iniciar hilo para lectura de datos
+        self.running = True
         serial_thread = threading.Thread(target=self.read_serial_data, daemon=True)
         serial_thread.start()
         
         # Configurar evento de teclado
         self.fig.canvas.mpl_connect('key_press_event', self.on_key_press)
         
-        # Iniciar animación con parámetros mejorados
+        # Iniciar animación con parámetros optimizados
         self.add_buttons()
-        ani = animation.FuncAnimation(self.fig, self.update_plot, interval=20, 
+        ani = animation.FuncAnimation(self.fig, self.update_plot, interval=5,  # 5ms
                                     blit=True, cache_frame_data=False)
+        
+        # Configurar el backend para mejor rendimiento
+        plt.rcParams['animation.html'] = 'html5'
+        plt.rcParams['figure.facecolor'] = '#000000'
+        plt.rcParams['axes.facecolor'] = '#1C1C1C'
+        plt.rcParams['savefig.facecolor'] = '#000000'
         
         print("Visualización iniciada. Controles:")
         print("  'r' - Reiniciar datos")
@@ -253,12 +294,20 @@ class ECGVisualizer:
         print("  'c' - Limpiar buffer serial")
         print("  'q' - Salir")
         
-        plt.show()
-    
+        try:
+            plt.show()
+        finally:
+            self.close()
+
     def close(self):
-        """Cierra la conexión serial"""
-        if self.ser:
-            self.ser.close()
+        """Cierra la conexión serial y detiene los hilos"""
+        self.running = False
+        if self.ser and self.ser.is_open:
+            try:
+                self.ser.close()
+            except:
+                pass
+        self.ser = None
 
 def seleccionar_puerto():
     ports = [port.device for port in serial.tools.list_ports.comports()]

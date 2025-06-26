@@ -16,6 +16,10 @@ int beatCount = 0;
 const int threshold = 500;  // Umbral para detectar latidos
 const unsigned long timeout = 2000; // Timeout para detectar latidos (2 segundos)
 
+// Variable para control de tiempo de muestreo
+const unsigned long sampleInterval = 4000; // Intervalo de muestreo en microsegundos (4ms -> 250Hz)
+unsigned long lastSampleTime = 0; // Último tiempo de muestreo
+
 // Variables para el filtro pasa bajos
 const int filterSize = 10;  // Tamaño del filtro (ajustar según necesidad)
 int filterBuffer[filterSize];
@@ -113,6 +117,12 @@ void loop() {
     digitalWrite(ledPin, ledState);
   }
 
+  // Control de tiempo de muestreo
+  if (micros() - lastSampleTime < sampleInterval) {
+    return; // No es tiempo de tomar una nueva muestra
+  }
+  lastSampleTime = micros();
+
   // Verificar si los electrodos están conectados correctamente
   if ((digitalRead(LOplus) == 1) || (digitalRead(LOminus) == 1)) {
     // Los electrodos no están conectados o hay mala conexión
@@ -174,7 +184,4 @@ void loop() {
     beatCount = 0;
     lastStatsTime = millis();
   }
-  
-  // Pequeño delay para estabilidad
-  delay(5);
 }
