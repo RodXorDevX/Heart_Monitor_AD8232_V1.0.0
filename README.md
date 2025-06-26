@@ -81,4 +81,7 @@ Este proyecto implementa un monitor de frecuencia cardíaca usando el sensor AD8
 
 ## Licencia
 
+
 Este proyecto es de código abierto y está disponible para uso educativo y de desarrollo. 
+
+
