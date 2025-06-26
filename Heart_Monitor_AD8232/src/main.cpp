@@ -1,9 +1,9 @@
 #include <Arduino.h>
 
 // Definición de pines para el sensor AD8232
-const int LOplus = 2;    // Lead-off detection LO+
-const int LOminus = 3;   // Lead-off detection LO-
-const int output = A0;   // Salida analógica del sensor
+const int LOplus = 25;    // GPIO para LO+
+const int LOminus = 26;   // GPIO para LO-
+const int output = 34;    // GPIO para la salida analógica del sensor (de preferencia 32, 33, 34, 35)
 
 // Variables para el procesamiento de datos
 int sensorValue = 0;
@@ -27,12 +27,19 @@ const int medianSize = 5;
 int medianBuffer[medianSize];
 int medianIndex = 0;
 
+// Definición del pin del LED interno para ESP32
+const int ledPin = 2; // GPIO 2 es el LED interno en la mayoría de los ESP32
+unsigned long previousBlinkMillis = 0;
+const unsigned long blinkInterval = 500; // Intervalo de parpadeo en ms
+bool ledState = LOW;
+
 void setup() {
-  //analogReference(EXTERNAL);
+  
   // Configuración de pines
   pinMode(LOplus, INPUT);
   pinMode(LOminus, INPUT);
   pinMode(output, INPUT);
+  pinMode(ledPin, OUTPUT);
   
   // Inicializar buffers de filtro
   for (int i = 0; i < filterSize; i++) {
@@ -98,6 +105,14 @@ int applyMedianFilter(int newValue) {
 }
 
 void loop() {
+  // --- Blink no bloqueante usando millis() ---
+  unsigned long currentMillis = millis();
+  if (currentMillis - previousBlinkMillis >= blinkInterval) {
+    previousBlinkMillis = currentMillis;
+    ledState = !ledState;
+    digitalWrite(ledPin, ledState);
+  }
+
   // Verificar si los electrodos están conectados correctamente
   if ((digitalRead(LOplus) == 1) || (digitalRead(LOminus) == 1)) {
     // Los electrodos no están conectados o hay mala conexión
@@ -112,7 +127,8 @@ void loop() {
   }
   
   // Leer el valor analógico del sensor
-  sensorValue = analogRead(output);
+  int rawValue = analogRead(output);
+  sensorValue = map(rawValue, 0, 4095, 0, 1023);
   
   // Aplicar filtros
   int medianFiltered = applyMedianFilter(sensorValue);

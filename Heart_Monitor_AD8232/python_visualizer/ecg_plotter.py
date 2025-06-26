@@ -5,9 +5,12 @@ from collections import deque
 import numpy as np
 import threading
 import time
+import tkinter as tk
+from tkinter import simpledialog, ttk, messagebox
+import serial.tools.list_ports
 
 class ECGVisualizer:
-    def __init__(self, port='COM11', baudrate=9600, max_points=1000):
+    def __init__(self, port='COM8', baudrate=9600, max_points=1000):
         self.port = port
         self.baudrate = baudrate
         self.max_points = max_points
@@ -196,10 +199,32 @@ class ECGVisualizer:
         if self.ser:
             self.ser.close()
 
+def seleccionar_puerto():
+    ports = [port.device for port in serial.tools.list_ports.comports()]
+    if not ports:
+        print("No se encontraron puertos COM.")
+        exit(1)
+    root = tk.Tk()
+    root.title("Seleccionar puerto COM")
+    root.geometry("350x120")
+    tk.Label(root, text="Selecciona el puerto COM:").pack(pady=10)
+    combo = ttk.Combobox(root, values=ports, state="readonly")
+    combo.pack()
+    combo.current(0)
+    seleccionado = []
+    def confirmar():
+        seleccionado.append(combo.get())
+        root.destroy()
+    tk.Button(root, text="Aceptar", command=confirmar).pack(pady=10)
+    root.mainloop()
+    if not seleccionado:
+        messagebox.showerror("Error", "No se seleccionó ningún puerto.")
+        exit(1)
+    return seleccionado[0]
+
 if __name__ == "__main__":
-    # Cambiar 'COM11' por tu puerto
-    visualizer = ECGVisualizer(port='COM11')
-    
+    puerto = seleccionar_puerto()
+    visualizer = ECGVisualizer(port=puerto)
     try:
         visualizer.start()
     except KeyboardInterrupt:
