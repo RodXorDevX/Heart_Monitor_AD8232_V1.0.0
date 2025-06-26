@@ -1,87 +1,83 @@
 # Monitor de Frecuencia Cardíaca AD8232
 
-Este proyecto implementa un monitor de frecuencia cardíaca usando el sensor AD8232 de SparkFun con Arduino Uno o ESP32, con visualización avanzada en Python y Processing.
+Este proyecto implementa un monitor de frecuencia cardíaca usando el sensor AD8232 con un ESP32, con visualización de alto rendimiento en Python y una alternativa en Processing.
 
 ## Características
 
-- Lectura en tiempo real de señales ECG
-- Detección automática de latidos cardíacos
-- Cálculo y visualización de frecuencia cardíaca (BPM)
-- Verificación de conexión de electrodos
-- Salida de datos por comunicación serial
-- Filtros digitales para mejorar la señal
-- **Visualización avanzada en Python y Processing**
-- **Selector visual de puerto COM**
-- **Botones para ajustar ventana de tiempo y zoom en Y**
-- **Gráfico de BPM y métricas en ambas interfaces**
+- Lectura en tiempo real de señales ECG.
+- Detección de latidos cardíacos y cálculo de BPM.
+- Verificación de conexión de electrodos (`Leads-Off Detection`).
+- Filtros digitales (Pasa Bajos y Mediana) para mejorar la calidad de la señal.
+- **Visualizador Python de alto rendimiento:**
+    - Graficación optimizada para baja latencia.
+    - Selector visual de puerto COM.
+    - Reconexión automática al puerto serial.
+    - Controles interactivos para ventana de tiempo y zoom.
+    - Tema oscuro para mejor visualización.
+- **Visualizador alternativo en Processing.**
 
 ## Conexiones del Hardware
 
-### Sensor AD8232 a Arduino Uno/ESP32:
+### Sensor AD8232 a ESP32:
 
-| Pin AD8232 | Pin Arduino/ESP32 | Descripción |
-|------------|-------------------|-------------|
-| LO+        | D2 / GPIO25       | Detección de desconexión de electrodo positivo |
-| LO-        | D3 / GPIO26       | Detección de desconexión de electrodo negativo |
-| OUTPUT     | A0 / GPIO34       | Señal analógica del ECG |
-| 3.3V       | 3.3V              | Alimentación |
-| GND        | GND               | Tierra común |
+| Pin AD8232 | Pin ESP32 | Descripción                                    |
+|------------|-----------|------------------------------------------------|
+| LO+        | GPIO25    | Detección de desconexión de electrodo positivo |
+| LO-        | GPIO26    | Detección de desconexión de electrodo negativo |
+| OUTPUT     | GPIO34    | Señal analógica del ECG                        |
+| 3.3V       | 3.3V      | Alimentación                                   |
+| GND        | GND       | Tierra común                                   |
 
 ### Electrodos:
-- **Electrodo RA (Right Arm)**: Conectar al terminal RA del sensor
-- **Electrodo LA (Left Arm)**: Conectar al terminal LA del sensor  
-- **Electrodo RL (Right Leg)**: Conectar al terminal RL del sensor (tierra)
+- **Electrodo RA (Right Arm)**: Conectar al terminal RA del sensor.
+- **Electrodo LA (Left Arm)**: Conectar al terminal LA del sensor.
+- **Electrodo RL (Right Leg)**: Conectar al terminal RL del sensor (tierra).
 
 ## Instalación y Uso
 
-### 1. **Conectar el hardware** según el diagrama de conexiones
-### 2. **Compilar y subir** el código al Arduino Uno o ESP32
-### 3. **Abrir el visualizador** (Python o Processing)
+1.  **Conectar el hardware** según el diagrama de conexiones.
+2.  **Compilar y subir** el código de `src/main.cpp` al ESP32 usando PlatformIO.
+3.  **Ejecutar el visualizador** de Python para la mejor experiencia.
 
-### **Visualizador Python**
-- Ejecuta `python ecg_plotter.py`
-- Selecciona el puerto COM en la ventana emergente
+### **Visualizador Python (Recomendado)**
+- Ejecuta `python python_visualizer/ecg_plotter.py`.
+- Selecciona el puerto COM en la ventana emergente.
 - Usa los **botones en la ventana** para:
-  - `+1s` / `-1s`: Ajustar la ventana de tiempo (eje X)
-  - `Zoom Y+` / `Zoom Y-`: Zoom in/out en el eje Y (amplitud)
-- Observa:
-  - Gráfico ECG (arriba)
-  - Gráfico de BPM (abajo)
-  - Información: BPM actual, latidos, umbral, errores
+  - `+1s` / `-1s`: Ajustar la ventana de tiempo (eje X).
+  - `Zoom+` / `Zoom-`: Zoom in/out en el eje Y (amplitud).
+- Usa las **teclas del teclado** para:
+    - `r`: Reiniciar la vista y los contadores.
+    - `t`/`y`: Aumentar/reducir el umbral de detección de latidos.
+    - `c`: Limpiar el buffer del puerto serial.
+
+## Visualizador en Acción
+
+![Visualizador Python del Monitor Cardíaco](Figure_1.png)
 
 ### **Visualizador Processing**
-- Ejecuta el sketch `ECG_Visualizer.pde`
-- Haz clic sobre el puerto COM que desees usar
-- Usa los **botones en la ventana** para:
-  - `+1s` / `-1s`: Ajustar la ventana de tiempo (cantidad de muestras)
-  - `Zoom Y+` / `Zoom Y-`: Zoom in/out en el eje Y
-- Observa:
-  - Gráfico ECG
-  - Gráfico de BPM
-  - Información: BPM actual, latidos, umbral, errores
+- Abre y ejecuta el sketch `processing_visualizer/ECG_Visualizer.pde`.
+- Haz clic sobre el puerto COM que desees usar.
 
 ## Parámetros y recomendaciones óptimas
 
-- **Velocidad serial:** 115200 baudios
-- **Delay en microcontrolador:** 5 ms (`delay(5);`) para ~200 Hz de muestreo
-- **Umbral de latido:** 500 (ajustable en el código o visualizador)
-- **Ventana de tiempo:** Ajustable con botones (recomendado 5-10 segundos)
-- **Zoom Y:** Ajustable con botones para ver detalles de la señal
+- **Velocidad serial:** 115200 baudios.
+- **Frecuencia de muestreo:** 250Hz (Intervalo de 4000µs en el ESP32).
+- **Control de tiempo:** El código del ESP32 usa `micros()` para un muestreo no bloqueante y preciso.
+- **Umbral de latido:** Inicia en 500, pero es ajustable desde el visualizador Python.
 
 ## Interpretación de Datos
 
-- `ECG: [valor]`: Valor analógico de la señal ECG (0-1023)
-- `BPM Actual`: Frecuencia cardíaca calculada en tiempo real
-- `Latidos`: Conteo de latidos detectados
-- `Umbral`: Valor de umbral para detección de latido
-- `Errores`: Conteo de errores de parsing/lectura
+- `ECG: [valor]`: Valor analógico de la señal ECG (0-1023).
+- `BPM`: Frecuencia cardíaca calculada en tiempo real.
+- `Latidos`: Conteo de latidos detectados.
+- `Estado`: Muestra si el visualizador está "Conectado" o "Desconectado" del puerto serial.
 
 ## Solución de Problemas
 
-- **No se detectan latidos:** Ajusta el umbral, revisa conexiones y adhesión de electrodos
-- **Señal ruidosa:** Ajusta filtros, mejora la colocación de electrodos
-- **El gráfico se congela:** Cierra otros programas que usen el puerto serie, reduce la velocidad de muestreo
-- **No aparece el puerto:** Verifica conexión USB y drivers
+- **No se detectan latidos:** Ajusta el umbral con las teclas `t` y `y`. Revisa las conexiones y la adhesión de los electrodos.
+- **Señal muy ruidosa:** Asegúrate de que el electrodo de tierra (RL) esté bien conectado. Revisa los filtros en el código del ESP32.
+- **El gráfico se congela o pierde datos:** El visualizador Python ahora tiene reconexión automática. Si el problema persiste, verifica que ningún otro programa esté usando el puerto COM.
+- **No aparece el puerto COM:** Verifica que el ESP32 esté bien conectado por USB y que los drivers estén instalados.
 
 ## Licencia
 

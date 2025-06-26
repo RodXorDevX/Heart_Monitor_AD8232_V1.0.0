@@ -1,146 +1,70 @@
-# 🔧 Guía de Filtros para Señal ECG AD8232
+# 🔧 Guía de Filtros para la Señal ECG
 
-Esta guía explica los filtros implementados para mejorar la calidad de la señal ECG del sensor AD8232.
+Esta guía explica los filtros implementados en el firmware del ESP32 para mejorar la calidad de la señal del sensor AD8232.
 
-## 📊 **Problema: Ruido en la Señal ECG**
+## 📊 **El Problema: Ruido en la Señal ECG**
 
-La señal del sensor AD8232 puede contener varios tipos de ruido:
-- **Ruido de línea de 50/60 Hz** (interferencia eléctrica)
-- **Ruido de movimiento** (artefactos musculares)
-- **Ruido de contacto** (mala adhesión de electrodos)
-- **Ruido de alta frecuencia** (interferencias electromagnéticas)
+La señal cruda de un sensor ECG es susceptible a varios tipos de ruido que pueden dificultar la detección de latidos:
+- **Ruido de línea de 50/60 Hz:** Interferencia de la red eléctrica.
+- **Ruido de movimiento:** Artefactos generados por la actividad muscular del usuario.
+- **Ruido de contacto:** Causado por una mala adhesión de los electrodos.
+- **Ruido de alta frecuencia:** Proveniente de otras fuentes electromagnéticas.
 
-## 🛠️ **Filtros Implementados**
+Para mitigar estos problemas, el código de `src/main.cpp` implementa dos filtros digitales en cascada.
 
-### **1. Filtro de Mediana Móvil (Arduino)**
+## 🛠️ **Filtros Implementados en el ESP32**
+
+La señal cruda del sensor pasa por estos dos filtros antes de ser enviada al visualizador:
+
+### **1. Filtro de Mediana Móvil**
+Este es el primer filtro que procesa la señal.
+
 ```cpp
+// en src/main.cpp
 const int medianSize = 5;
-int medianBuffer[medianSize];
 ```
 
-**Función:** Elimina picos de ruido súbitos
-- Toma 5 muestras consecutivas
-- Calcula la mediana (valor del medio)
-- Elimina valores atípicos
+- **Función:** Suaviza la señal eliminando picos de ruido anómalos y súbitos (como los causados por un movimiento brusco) sin afectar significativamente la forma de la onda QRS.
+- **Cómo funciona:** Toma un conjunto de las últimas 5 muestras, las ordena y selecciona el valor medio (la mediana). Este valor es mucho menos sensible a valores atípicos (picos) que un promedio simple.
 
-**Ventajas:**
-- ✅ Elimina picos de ruido
-- ✅ Preserva la forma de la señal
-- ✅ Bajo costo computacional
+### **2. Filtro Pasa Bajos (Promedio Móvil)**
+La señal, ya procesada por el filtro de mediana, pasa a través de este segundo filtro.
 
-### **2. Filtro Pasa Bajos (Arduino)**
 ```cpp
+// en src/main.cpp
 const int filterSize = 10;
-int filterBuffer[filterSize];
 ```
+- **Función:** Elimina el ruido de alta frecuencia restante y suaviza la señal general.
+- **Cómo funciona:** Calcula el promedio de las últimas 10 muestras. Este proceso atenúa las variaciones rápidas (ruido de alta frecuencia) y deja pasar las variaciones más lentas (la señal ECG).
 
-**Función:** Suaviza la señal eliminando frecuencias altas
-- Promedio móvil de 10 muestras
-- Reduce ruido de alta frecuencia
-- Suaviza la señal
+## 🎛️ **Ajuste de Parámetros**
 
-**Ventajas:**
-- ✅ Reduce ruido de alta frecuencia
-- ✅ Señal más suave
-- ✅ Fácil de implementar
+Los parámetros de los filtros y de la detección de latidos se pueden ajustar directamente en el código `src/main.cpp` antes de subirlo al ESP32.
 
-### **3. Filtro de Promedio Móvil (Python)**
-```python
-self.filter_window = 5
-self.filter_buffer = deque(maxlen=self.filter_window)
-```
-
-**Función:** Filtro adicional en el visualizador
-- Promedio móvil configurable
-- Se puede ajustar en tiempo real
-- Complementa los filtros del Arduino
-
-## ⚙️ **Parámetros Ajustables**
-
-### **En Arduino (`src/main.cpp`):**
 ```cpp
-const int filterSize = 10;     // Tamaño del filtro pasa bajos
-const int medianSize = 5;      // Tamaño del filtro de mediana
-const int threshold = 500;     // Umbral para detectar latidos
+const int medianSize = 5;      // Tamaño del filtro de mediana.
+const int filterSize = 10;     // Tamaño del filtro pasa bajos (promedio móvil).
+const int threshold = 500;     // Umbral para detectar un latido.
 ```
 
-### **En Python (`ecg_plotter_advanced.py`):**
-```python
-self.filter_window = 5        // Tamaño del filtro adicional
-self.threshold = 500          // Umbral para detección
-```
+- **Ajuste del `threshold` (Umbral):** Este es el parámetro más importante para la detección de latidos.
+  - **Si no se detectan latidos:** Puede que el umbral sea demasiado alto. Intenta reducirlo en pasos de 50.
+  - **Si se detectan latidos falsos:** El umbral puede ser demasiado bajo. Auméntalo.
+  - **Puedes ajustarlo en tiempo real** desde el visualizador Python con las teclas `t` (subir) y `y` (bajar).
 
-## 🎛️ **Controles en Tiempo Real**
+## 📈 **Diagnóstico y Recomendaciones**
 
-### **Teclas de Control:**
-- **`t`** - Aumentar umbral (+50)
-- **`y`** - Reducir umbral (-50)
-- **`f`** - Cambiar tamaño del filtro (+2)
-- **`r`** - Reiniciar datos
-
-### **Ajustes Recomendados:**
-
-**Para señal muy ruidosa:**
-- Aumentar `filterSize` a 15-20
-- Aumentar `medianSize` a 7
-- Reducir `threshold` a 300-400
-
-**Para señal muy suave (poca actividad):**
-- Reducir `filterSize` a 5-8
-- Reducir `medianSize` a 3
-- Aumentar `threshold` a 600-700
-
-## 📈 **Comparación de Filtros**
-
-| Filtro | Elimina | Preserva | Costo |
-|--------|---------|----------|-------|
-| Mediana | Picos de ruido | Forma de señal | Bajo |
-| Pasa Bajos | Frecuencias altas | Tendencias | Bajo |
-| Promedio Móvil | Ruido general | Señal suave | Muy bajo |
-
-## 🔍 **Diagnóstico de Problemas**
-
-### **Señal muy ruidosa:**
-1. Verificar conexiones de electrodos
-2. Aumentar tamaño de filtros
-3. Reducir umbral de detección
-4. Mejorar adhesión de electrodos
-
-### **Señal muy suave:**
-1. Verificar alimentación del sensor (3.3V)
-2. Reducir tamaño de filtros
-3. Aumentar umbral de detección
-4. Verificar colocación de electrodos
-
-### **Sin detección de latidos:**
-1. Ajustar umbral según la señal
-2. Verificar que los electrodos estén conectados
-3. Asegurar buena adhesión
-4. Minimizar movimiento
-
-## 🎯 **Optimización de Parámetros**
-
-### **Paso 1: Observar la señal**
-- Usar el visualizador avanzado
-- Identificar el rango de valores
-- Observar la frecuencia de latidos
-
-### **Paso 2: Ajustar filtros**
-- Empezar con valores por defecto
-- Ajustar según la calidad de la señal
-- Probar diferentes combinaciones
-
-### **Paso 3: Optimizar detección**
-- Ajustar umbral para detectar latidos
-- Verificar que no haya falsos positivos
-- Confirmar que no se pierdan latidos reales
+- **Si la señal es muy ruidosa incluso después de los filtros:**
+    1.  **Revisa los electrodos:** Esta es la causa más común. Asegúrate de que estén bien adheridos y en la ubicación correcta. El electrodo de referencia (RL) es crucial.
+    2.  **Aumenta los tamaños de los filtros:** Puedes probar con `medianSize = 7` o `filterSize = 15`. Ten en cuenta que esto introducirá un pequeño retardo adicional en la señal.
+- **Si la señal se ve "demasiado" suave y se pierden los picos QRS:**
+    1.  Reduce el tamaño de los filtros, especialmente `filterSize`. Puedes probar con `filterSize = 5`.
 
 ## 📝 **Notas Importantes**
 
-1. **Los filtros introducen retardo:** Cuanto más grandes, más retardo
-2. **Filtros muy agresivos pueden eliminar la señal real**
-3. **El umbral debe ajustarse según la persona y condiciones**
-4. **Los electrodos son más importantes que los filtros**
+1.  **Calidad sobre cantidad:** Una buena colocación de los electrodos es mucho más efectiva que cualquier filtro digital.
+2.  **Retardo (Latencia):** Los filtros digitales siempre introducen un pequeño retardo. Los valores actuales están equilibrados para ofrecer un buen filtrado con una latencia mínima.
+3.  **El `threshold` es subjetivo:** El valor óptimo puede variar entre diferentes personas y colocaciones de electrodos. La capacidad de ajustarlo en tiempo real es una de las mayores ventajas del visualizador de Python.
 
 ## 🔬 **Filtros Avanzados (Opcional)**
 

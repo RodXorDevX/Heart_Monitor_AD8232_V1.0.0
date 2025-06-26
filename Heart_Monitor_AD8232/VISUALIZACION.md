@@ -1,150 +1,94 @@
-# 📊 Guía de Visualización de Señal ECG AD8232
+# 📊 Guía de Visualización de Señal ECG
 
-Esta guía te muestra diferentes formas de visualizar la señal ECG del sensor AD8232 en tiempo real.
+Esta guía explica cómo visualizar la señal ECG del sensor AD8232 en tiempo real utilizando las herramientas proporcionadas en el proyecto.
 
 ## 🎯 **Opciones de Visualización**
 
-### **1. Processing (Recomendado para principiantes)**
+### **1. Visualizador Python (Recomendado)**
+
+Es la opción principal y más avanzada. Ofrece el mejor rendimiento y la mayor cantidad de características.
 
 **Ventajas:**
-- ✅ Fácil de usar
-- ✅ Gráfico en tiempo real suave
-- ✅ Interfaz visual atractiva
-- ✅ No requiere instalación compleja
+- ✅ **Alto rendimiento:** Graficación optimizada para baja latencia y mínima demora.
+- ✅ **Reconexión automática:** Si el ESP32 se desconecta, el visualizador intentará reconectarse.
+- ✅ **Interfaz interactiva:** Botones para controlar el zoom y la ventana de tiempo.
+- ✅ **Controles por teclado:** Ajusta el umbral de BPM, reinicia la vista y más.
+- ✅ **Tema oscuro:** Interfaz optimizada para reducir la fatiga visual.
 
-**Instalación:**
-1. Descargar Processing desde: https://processing.org/download
-2. Instalar la librería "Serial" desde Sketch → Import Library → Add Library
-3. Abrir el archivo `processing_visualizer/ECG_Visualizer.pde`
-4. Cambiar `COM3` por tu puerto Arduino
-5. Ejecutar el sketch
+**Instalación y Uso:**
+1.  Navega al directorio `python_visualizer`.
+2.  Instala las dependencias: `pip install -r requirements.txt`
+3.  Ejecuta el script: `python ecg_plotter.py`
+4.  Se abrirá una ventana para que selecciones el puerto COM al que está conectado tu ESP32.
 
-**Características:**
-- Gráfico osciloscopio en tiempo real
-- Cuadrícula de referencia
-- Información de valores actuales
-- Tecla 'r' para reiniciar
+**Controles:**
+- **Botones:**
+  - `+1s` / `-1s`: Aumenta o disminuye la ventana de tiempo visible.
+  - `Zoom+` / `Zoom-`: Acerca o aleja la vista en el eje de amplitud (Y).
+- **Teclado:**
+  - `r`: Reinicia los datos y los contadores.
+  - `t` / `y`: Aumenta o disminuye el umbral para la detección de latidos.
+  - `c`: Limpia el buffer de entrada del puerto serial.
 
-### **2. Python con Matplotlib (Avanzado)**
+### **2. Processing (Alternativa)**
 
-**Ventajas:**
-- ✅ Análisis avanzado de datos
-- ✅ Múltiples gráficos simultáneos
-- ✅ Guardado de datos
-- ✅ Personalización completa
-
-**Instalación:**
-```bash
-# Opción 1: Script automático (Windows)
-cd python_visualizer
-install_and_run.bat
-
-# Opción 2: Manual
-pip install pyserial matplotlib numpy
-python ecg_plotter.py
-```
-
-**Características:**
-- Gráfico ECG en tiempo real
-- Gráfico de frecuencia cardíaca (BPM)
-- Controles de teclado:
-  - `r` - Reiniciar datos
-  - `t` - Aumentar umbral
-  - `y` - Reducir umbral
-  - `q` - Salir
-
-### **3. Monitor Serial del Arduino IDE**
+Una opción más simple, útil para una visualización rápida o si Python no está disponible.
 
 **Ventajas:**
-- ✅ No requiere software adicional
-- ✅ Fácil de usar
-- ✅ Ideal para debugging
+- ✅ Fácil de configurar y usar.
+- ✅ Buena calidad gráfica para visualización básica.
 
 **Uso:**
-1. Abrir Arduino IDE
-2. Ir a Herramientas → Monitor Serial
-3. Configurar velocidad a 9600 baudios
-4. Ver datos en formato texto
+1.  Abre el sketch `processing_visualizer/ECG_Visualizer.pde` con el IDE de Processing.
+2.  Ejecuta el sketch.
+3.  Haz clic sobre el nombre del puerto COM correspondiente a tu ESP32 en la lista que aparece.
 
-## 🔧 **Configuración del Puerto Serial**
+### **3. Monitor Serial (Solo para Debugging)**
 
-### **Encontrar tu puerto COM:**
+La forma más básica de ver los datos. Útil para verificar que el ESP32 está enviando información.
 
-**Windows:**
-1. Abrir Administrador de dispositivos
-2. Buscar en "Puertos (COM y LPT)"
-3. El Arduino aparecerá como "Arduino Uno (COM3)" o similar
-
-**Cambiar puerto en el código:**
-```cpp
-// En Processing
-myPort = new Serial(this, "COM3", 9600); // Cambiar COM3
-
-// En Python
-visualizer = ECGVisualizer(port='COM3')  // Cambiar COM3
-```
+**Uso:**
+1.  Conecta el ESP32 y abre un monitor serial (como el de Arduino IDE o PlatformIO).
+2.  Configura la velocidad a **115200 baudios**.
+3.  Verás los datos `ECG: [valor]` y los mensajes de BPM.
 
 ## 📈 **Interpretación de los Gráficos**
 
-### **Señal ECG Normal:**
-```
-    /\    /\    /\    /\
-   /  \  /  \  /  \  /  \
-  /    \/    \/    \/    \
- /                        \
-```
-
-### **Elementos a observar:**
-- **Onda P**: Depolarización auricular
-- **Complejo QRS**: Depolarización ventricular
-- **Onda T**: Repolarización ventricular
-- **Frecuencia**: Normal 60-100 BPM en reposo
-
-### **Problemas comunes:**
-- **Señal plana**: Electrodos mal conectados
-- **Ruido excesivo**: Interferencias eléctricas
-- **Señal débil**: Electrodos mal adheridos
+- **Gráfico Superior (Verde):** Muestra la señal ECG en tiempo real. Aquí es donde observarás las ondas P, QRS y T.
+- **Gráfico Inferior (Rojo):** Muestra la tendencia de los latidos por minuto (BPM) a lo largo del tiempo.
+- **Texto de Información:**
+  - `Estado`: Muestra si el visualizador está "Conectado" o "Desconectado".
+  - `ECG`: El último valor leído del sensor.
+  - `BPM`: El último cálculo de latidos por minuto.
+  - `Latidos`: Un contador de los latidos detectados desde el último reinicio.
 
 ## 🛠️ **Solución de Problemas**
 
-### **No se muestra gráfico:**
-1. Verificar puerto COM correcto
-2. Asegurar que Arduino esté conectado
-3. Comprobar velocidad de baudios (9600)
-4. Verificar que el código esté subido al Arduino
-
-### **Gráfico sin datos:**
-1. Verificar conexiones del sensor AD8232
-2. Comprobar colocación de electrodos
-3. Asegurar que los electrodos estén bien adheridos
-4. Verificar alimentación de 3.3V
-
-### **Señal muy ruidosa:**
-1. Mantener alejado de fuentes de interferencia
-2. Usar cables cortos
-3. Asegurar buena tierra común
-4. Minimizar movimiento del usuario
+- **No se muestra gráfico o no hay datos:**
+    1. Asegúrate de que el ESP32 esté conectado y que el puerto COM seleccionado sea el correcto.
+    2. Verifica que la velocidad de baudios esté en **115200**.
+- **El gráfico se congela:**
+    1. El visualizador de Python intentará reconectarse automáticamente.
+    2. Si no lo logra, desconecta y reconecta el ESP32. El visualizador debería encontrarlo.
+    3. Asegúrate de que ningún otro programa (como el monitor serial de Arduino/PlatformIO) esté usando el mismo puerto COM.
+- **Señal muy ruidosa:**
+    1. Revisa la conexión de los tres electrodos, especialmente el de referencia (RL).
+    2. Asegúrate de que los electrodos estén bien adheridos a la piel.
+    3. Aléjate de fuentes de interferencia electromagnética (móviles, portátiles conectados a la corriente, etc.).
 
 ## 📊 **Comparación de Opciones**
 
-| Característica | Processing | Python | Monitor Serial |
-|----------------|------------|--------|----------------|
-| Facilidad de uso | ⭐⭐⭐⭐⭐ | ⭐⭐⭐ | ⭐⭐⭐⭐⭐ |
-| Calidad gráfica | ⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐ |
-| Análisis avanzado | ⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐ |
-| Instalación | ⭐⭐⭐⭐ | ⭐⭐ | ⭐⭐⭐⭐⭐ |
-| Personalización | ⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐ |
-
-## 🎯 **Recomendación**
-
-- **Para principiantes**: Usar Processing
-- **Para análisis avanzado**: Usar Python
-- **Para debugging rápido**: Usar Monitor Serial
+| Característica        | Visualizador Python | Visualizador Processing | Monitor Serial |
+|-----------------------|---------------------|-------------------------|----------------|
+| **Rendimiento**       | ⭐⭐⭐⭐⭐            | ⭐⭐⭐                    | ⭐               |
+| **Interactividad**    | ⭐⭐⭐⭐⭐            | ⭐⭐                      | ⭐               |
+| **Facilidad de Uso**  | ⭐⭐⭐⭐             | ⭐⭐⭐⭐                  | ⭐⭐⭐⭐⭐         |
+| **Análisis de Datos** | ⭐⭐⭐⭐             | ⭐⭐                      | ⭐               |
+| **Recomendado para**  | **Uso principal**   | Alternativa rápida      | Debugging      |
 
 ## 📝 **Notas Importantes**
 
-1. **Siempre verificar el puerto COM** antes de ejecutar
-2. **El sensor requiere 3.3V**, no 5V
-3. **Los electrodos deben estar bien adheridos** para buena señal
-4. **Minimizar movimiento** durante las mediciones
-5. **Este es un proyecto educativo**, no reemplaza equipos médicos profesionales 
+1.  **Siempre verificar el puerto COM** al iniciar el visualizador.
+2.  **El sensor AD8232 requiere 3.3V**, que es el voltaje nativo del ESP32.
+3.  **La calidad de la señal depende críticamente de la correcta colocación y adhesión de los electrodos.**
+4.  **Este es un proyecto con fines educativos** y no debe ser utilizado como un dispositivo médico profesional. 
